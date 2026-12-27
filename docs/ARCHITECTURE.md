@@ -47,7 +47,7 @@ HiveGPU has four parts. There is no HiveGPU server: the shared private GitHub re
 
 ## Job kinds in one place
 
-Every kind is one class in `hivegpu/jobs/<name>.py` with `@register_job`. `hivegpu/jobs/__init__.py` imports every module in the folder, so a new file is automatically discovered by `hivegpu kinds`, the worker and the CLI. A kind declares `name`, `description`, `needs_gpu`, `params_help` and a `run(ctx)` method that returns a dict with at least `result_text`.
+Every kind is one function in `hivegpu/jobs/<name>.py`, registered with `@register_job(name, description=..., params_help=..., needs_gpu=...)`. `hivegpu/jobs/__init__.py` imports every module in the folder (`load_jobs()`), so a new file is automatically discovered by `hivegpu kinds`, the worker, chains and the CLI. The function takes a `JobContext` (`ctx`) and returns a dict with at least `result_text`. When the session must stop, `ctx.tick()` raises `SessionEnding`; the worker saves and requeues the job. See [docs/JOBS.md](JOBS.md) for a full example.
 
 ## Storage layer
 
