@@ -68,11 +68,11 @@ In the notebook's config cell set `HIVE_REPO = "your-name/hivegpu-workspace"` an
 
 **5. Create a job** in the **Jobs** tab, watch progress in **Overview** and **Jobs**, and download results in **Outputs**.
 
-Step-by-step help with screenshots of every click: [docs/WORKER_SETUP.md](docs/WORKER_SETUP.md).
+Step-by-step help: [docs/WORKER_SETUP.md](docs/WORKER_SETUP.md).
 
 ## Job kinds
 
-Every kind is defined in one place: a class in `hivegpu/jobs/<name>.py` with `@register_job`. The folder is scanned automatically, so a new file is a new kind (run `hivegpu kinds` to list them with parameter help).
+Every kind is defined in one place: a function in `hivegpu/jobs/<name>.py` registered with `@register_job`. The folder is scanned automatically, so a new file is a new kind (run `hivegpu kinds` to list them with parameter help).
 
 | Kind | Needs GPU | What it does | Main params |
 | --- | --- | --- | --- |
