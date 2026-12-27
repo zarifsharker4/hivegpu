@@ -197,8 +197,7 @@ export default function App() {
         </div>
       )}
 
-      {adapter.mode === "github" && (
-        <nav className="tabs" aria-label="Dashboard sections">
+      <nav className="tabs" aria-label="Dashboard sections">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -209,8 +208,7 @@ export default function App() {
               {t.id === "jobs" && runningCount + pendingCount > 0 ? ` (${runningCount + pendingCount})` : ""}
             </button>
           ))}
-        </nav>
-      )}
+      </nav>
 
       <main className="content">
         <ErrorNote message={error} onClose={() => setError("")} />
