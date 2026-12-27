@@ -101,7 +101,7 @@ class Worker:
         if kind is None:
             error = f"unknown job kind '{kind_name}'. Known kinds: {', '.join(sorted(load_jobs().keys()))}"
             self.ws.fail_job(job, error)
-            self.ws.enqueue_children(job, "on_failure", {"error": error})
+            self.ws.enqueue_children(job, "on_failure", {"error": error, "result_text": error})
             self.say("failed: " + error)
             return
         ctx = JobContext(self.ws, job, self.account, self.guard, self.work_root,
@@ -139,7 +139,7 @@ class Worker:
         try:
             ctx.flush(force=True)
             failed = self.ws.fail_job(job, error)
-            children = self.ws.enqueue_children(failed, "on_failure", {"error": error})
+            children = self.ws.enqueue_children(failed, "on_failure", {"error": error, "result_text": error})
             if children:
                 self.say("queued recovery jobs: " + ", ".join(f"{c['kind']}({c['id']})" for c in children))
         except Exception as exc:
