@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HiveGPU</string>
+    <string name="dashboard_url">https://hivegpu-2epk3x.freebuff.site/</string>
+    <string name="github_url">https://github.com/zarifsharker4/hivegpu</string>
+    <string name="colab_notebook_url">https://colab.research.google.com/github/zarifsharker4/hivegpu/blob/main/worker/colab_worker.ipynb</string>
+    <string name="kaggle_notebook_url">https://www.kaggle.com/kernels/welcome?src=https://raw.githubusercontent.com/zarifsharker4/hivegpu/main/worker/kaggle_worker.ipynb</string>
+    <color name="icon_bg">#0b1120</color>
+</resources>
