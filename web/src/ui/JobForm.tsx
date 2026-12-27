@@ -23,82 +23,84 @@ export function JobForm({
   const [prompt, setPrompt] = useState("");
   const [skill, setSkill] = useState("");
   const [filename, setFilename] = useState("");
-  const [model, setModel] = useState("TinyLlama/TinyLlama-1.1B-Chat-v1.0");
+  const [duration, setDuration] = useState("");
+  const [model, setModel] = useState("Qwen/Qwen2.5-1.5B-Instruct");
   const [port, setPort] = useState("8000");
-  const [ttl, setTtl] = useState("20");
-  const [endpoint, setEndpoint] = useState("");
-  const [task, setTask] = useState("generate");
-  const [code, setCode] = useState("");
+  const [serveMinutes, setServeMinutes] = useState("45");
+  const [tunnel, setTunnel] = useState(true);
+  const [mode, setMode] = useState("generate");
+  const [inputCode, setInputCode] = useState("");
+  const [errorText, setErrorText] = useState("");
   const [context, setContext] = useState("");
   const [language, setLanguage] = useState("python");
+  const [outFile, setOutFile] = useState("");
+  const [failedJob, setFailedJob] = useState("");
   const [problem, setProblem] = useState("");
   const [chainSuccess, setChainSuccess] = useState("");
   const [chainFailure, setChainFailure] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const defaultSkill =
-    skills.find((s) => s.name.includes("story"))?.name || skills[0]?.name || "";
+  const defaultSkill = skills.find((s) => s.name.includes("story"))?.name || skills[0]?.name || "story_cards";
   const effSkill = skill || defaultSkill;
   const active = JOB_KINDS.find((k) => k.kind === kind) || JOB_KINDS[0];
 
   const buildParams = (): Record<string, any> => {
+    const dur = parseFloat(duration);
+    const durPart = Number.isFinite(dur) && dur > 0 ? { duration_seconds: dur } : {};
     if (kind === "inference") {
       return {
         model: model.trim(),
         port: parseInt(port, 10) || 8000,
-        ttl_minutes: parseInt(ttl, 10) || 20,
-        ...(endpoint.trim() ? { endpoint_name: endpoint.trim() } : {}),
+        duration_minutes: parseInt(serveMinutes, 10) || 45,
+        tunnel,
       };
     }
     if (kind === "codegen") {
+      const ctx = context.split(",").map((s) => s.trim()).filter(Boolean);
       return {
-        task,
+        mode,
         prompt: prompt.trim(),
-        ...(code.trim() ? { code } : {}),
-        ...(context.trim() ? { context: context.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
         language: language.trim() || "python",
-        ...(filename.trim() ? { filename: filename.trim() } : {}),
+        ...(ctx.length ? { context: ctx } : {}),
+        ...(mode === "fix" && inputCode.trim() ? { input_code: inputCode } : {}),
+        ...(mode === "fix" && errorText.trim() ? { error: errorText.trim() } : {}),
+        ...(outFile.trim() ? { output_file: outFile.trim() } : {}),
       };
     }
     if (kind === "video_render") {
       return {
+        skill: effSkill,
         prompt: prompt.trim(),
-        ...(effSkill ? { skill: effSkill } : {}),
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(filename.trim() ? { filename: filename.trim() } : {}),
+        ...durPart,
       };
     }
     return {
-      filename: filename.trim(),
-      problem: problem.trim(),
+      failed_job: failedJob.trim(),
+      problem: problem.trim() || "auto",
       ...(effSkill ? { skill: effSkill } : {}),
+      ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
+      ...durPart,
     };
   };
 
-  const buildChains = (params: Record<string, any>) => {
+  const buildChains = () => {
     const on_success: JobTemplate[] = [];
     const on_failure: JobTemplate[] = [];
     if (chainSuccess === "render_fix") {
       on_success.push({
         kind: "render_fix",
         title: "Check and fix the render",
-        params: {
-          source_job: "{{job_id}}",
-          ...(params.filename ? { filename: params.filename } : {}),
-          problem: "Check the video and fix any rendering problem, then re-render.",
-        },
+        params: { failed_job: "{{job_id}}", problem: "auto" },
       });
     }
     if (chainSuccess === "video_render") {
       on_success.push({
         kind: "video_render",
         title: title.trim() || "Render the result",
-        params: {
-          prompt: "{{result_text}}",
-          ...(effSkill ? { skill: effSkill } : {}),
-          ...(filename.trim() ? { filename: filename.trim() } : {}),
-        },
+        params: { skill: effSkill, prompt_from_parent: true },
       });
     }
     if (chainFailure === "codegen") {
@@ -106,8 +108,9 @@ export function JobForm({
         kind: "codegen",
         title: "Diagnose the failure",
         params: {
-          task: "fix",
-          prompt: "This job failed. Find the cause and give a fixed version.\n\n{{result_text}}",
+          mode: "fix",
+          prompt: "This job failed. Find the cause and give a fixed version.",
+          error: "{{result_text}}",
           language: language.trim() || "python",
         },
       });
@@ -118,16 +121,16 @@ export function JobForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    if (kind === "video_render" && !prompt.trim()) {
-      setError("Write the prompt (or story lines) for the video.");
+    if ((kind === "video_render" || kind === "codegen") && !prompt.trim()) {
+      setError(kind === "video_render" ? "Write the prompt (one short sentence per scene)." : "Describe what the code should do.");
       return;
     }
-    if (kind === "codegen" && !prompt.trim()) {
-      setError("Describe what the code should do, or paste the error to fix.");
+    if (kind === "codegen" && mode === "fix" && !inputCode.trim() && !errorText.trim()) {
+      setError("Paste the code or the error text you want fixed.");
       return;
     }
-    if (kind === "render_fix" && !filename.trim()) {
-      setError("Name the video file to check and fix (the output name from the failed render).");
+    if (kind === "render_fix" && !failedJob.trim()) {
+      setError("Give the id of the failed render job (find it on the failed job card).");
       return;
     }
     if (kind === "inference" && !model.trim()) {
@@ -141,13 +144,17 @@ export function JobForm({
         kind,
         title: title.trim() || kindLabel(kind),
         params,
-        ...buildChains(params),
+        ...buildChains(),
       });
       setPrompt("");
       setTitle("");
-      setCode("");
+      setInputCode("");
+      setErrorText("");
       setProblem("");
+      setFailedJob("");
       setFilename("");
+      setOutFile("");
+      setDuration("");
       setChainSuccess("");
       setChainFailure("");
       await onCreated();
@@ -157,9 +164,6 @@ export function JobForm({
       setBusy(false);
     }
   };
-
-  const namePlaceholder =
-    kind === "inference" ? "tinyllama-chat" : kind === "video_render" || kind === "render_fix" ? "my-video.mp4" : "solution.py";
 
   return (
     <form className="card stack" onSubmit={submit}>
@@ -176,9 +180,7 @@ export function JobForm({
           </button>
         ))}
       </div>
-      <div className="muted small">
-        {active.description} {active.needsGpu ? "Runs on a T4 worker." : "Needs a worker session, no GPU use."}
-      </div>
+      <div className="muted small">{active.description}</div>
 
       <ErrorNote message={error} onClose={() => setError("")} />
 
@@ -195,11 +197,11 @@ export function JobForm({
           />
         </div>
 
-        {(kind === "video_render" || kind === "codegen" || kind === "render_fix") && (
+        {(kind === "video_render" || kind === "render_fix") && (
           <div className="field">
-            <label htmlFor="jskill">{kind === "render_fix" ? "Skill (optional, used for the re-render)" : "Skill"}</label>
+            <label htmlFor="jskill">{kind === "render_fix" ? "Skill for the new render (optional)" : "Skill"}</label>
             <select id="jskill" className="select" value={effSkill} onChange={(e) => setSkill(e.target.value)} disabled={readOnly}>
-              {skills.length === 0 && <option value="">story_cards (built in)</option>}
+              {skills.length === 0 && <option value="story_cards">story_cards (built in)</option>}
               {skills.map((s) => (
                 <option key={s.name} value={s.name}>
                   {s.name}
@@ -210,37 +212,34 @@ export function JobForm({
         )}
 
         {kind === "video_render" && (
-          <div className="field">
-            <label htmlFor="jfile">Output file name (optional)</label>
-            <input id="jfile" className="input" value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="my-video.mp4" disabled={readOnly} />
-          </div>
-        )}
-
-        {(kind === "video_render" || kind === "codegen") && (
-          <div className="field connect-wide">
-            <label htmlFor="jprompt">
-              {kind === "video_render" ? "Prompt (one short sentence per scene, or the story idea)" : task === "fix" ? "What is wrong, or what should the code do?" : "What should the code do?"}
-            </label>
-            <textarea
-              id="jprompt"
-              className="textarea"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={
-                kind === "video_render"
-                  ? "In this world, every island floats in the sky. The crew runs out of water on day two. A blue whale swims past the rope ladder..."
-                  : "Write a script that merges video and audio with ffmpeg and handles a shorter audio track."
-              }
-              disabled={readOnly}
-            />
-          </div>
+          <>
+            <div className="field">
+              <label htmlFor="jfile">Output file name (optional)</label>
+              <input id="jfile" className="input" value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="my-video.mp4" disabled={readOnly} />
+            </div>
+            <div className="field">
+              <label htmlFor="jprompt">Prompt (one short sentence per scene, or the story idea)</label>
+              <textarea
+                id="jprompt"
+                className="textarea"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="In this world, every island floats in the sky. The crew runs out of water on day two. A blue whale swims past the rope ladder..."
+                disabled={readOnly}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="jdur">Target length in seconds (optional)</label>
+              <input id="jdur" className="input" value={duration} onChange={(e) => setDuration(e.target.value)} inputMode="decimal" placeholder="auto" disabled={readOnly} />
+            </div>
+          </>
         )}
 
         {kind === "codegen" && (
           <>
             <div className="field">
-              <label htmlFor="jtask">Task</label>
-              <select id="jtask" className="select" value={task} onChange={(e) => setTask(e.target.value)} disabled={readOnly}>
+              <label htmlFor="jmode">Task</label>
+              <select id="jmode" className="select" value={mode} onChange={(e) => setMode(e.target.value)} disabled={readOnly}>
                 <option value="generate">Generate code</option>
                 <option value="fix">Fix code or an error</option>
               </select>
@@ -249,32 +248,53 @@ export function JobForm({
               <label htmlFor="jlang">Language</label>
               <input id="jlang" className="input" value={language} onChange={(e) => setLanguage(e.target.value)} placeholder="python" disabled={readOnly} />
             </div>
-            {task === "fix" && (
-              <div className="field connect-wide">
-                <label htmlFor="jcode">Code or error text to fix</label>
-                <textarea id="jcode" className="textarea" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste the broken code or the traceback here" disabled={readOnly} />
-              </div>
+            <div className="field connect-wide">
+              <label htmlFor="jprompt">{mode === "fix" ? "What should the fix do?" : "What should the code do?"}</label>
+              <textarea
+                id="jprompt"
+                className="textarea"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Write a script that merges video and audio with ffmpeg and handles a shorter audio track."
+                disabled={readOnly}
+              />
+            </div>
+            {mode === "fix" && (
+              <>
+                <div className="field connect-wide">
+                  <label htmlFor="jcode">Code to fix (optional)</label>
+                  <textarea id="jcode" className="textarea" value={inputCode} onChange={(e) => setInputCode(e.target.value)} placeholder="Paste the broken code here" disabled={readOnly} />
+                </div>
+                <div className="field connect-wide">
+                  <label htmlFor="jerr">Error message or problem (optional)</label>
+                  <textarea id="jerr" className="textarea" value={errorText} onChange={(e) => setErrorText(e.target.value)} placeholder="ffmpeg exited with code 1: ..." disabled={readOnly} />
+                </div>
+              </>
             )}
             <div className="field">
               <label htmlFor="jctx">Context files from files/ (comma separated, optional)</label>
               <input id="jctx" className="input" value={context} onChange={(e) => setContext(e.target.value)} placeholder="brief-sky-whale.md, style-guide.md" disabled={readOnly} />
             </div>
             <div className="field">
-              <label htmlFor="jcfile">Save the answer as (optional)</label>
-              <input id="jcfile" className="input" value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="solution.py" disabled={readOnly} />
+              <label htmlFor="jout">Save the answer as (optional)</label>
+              <input id="jout" className="input" value={outFile} onChange={(e) => setOutFile(e.target.value)} placeholder="solution.py" disabled={readOnly} />
             </div>
           </>
         )}
 
         {kind === "render_fix" && (
           <>
-            <div className="field">
-              <label htmlFor="jffile">Video file to check and fix</label>
-              <input id="jffile" className="input" value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="my-video.mp4" disabled={readOnly} />
+            <div className="field connect-wide">
+              <label htmlFor="jfailed">Id of the failed render job</label>
+              <input id="jfailed" className="input" value={failedJob} onChange={(e) => setFailedJob(e.target.value)} placeholder="job-20261227-101500-a1b2c3" autoCapitalize="none" spellCheck={false} disabled={readOnly} />
             </div>
             <div className="field connect-wide">
-              <label htmlFor="jprob">What looks wrong? (optional, leave empty to inspect the file)</label>
+              <label htmlFor="jprob">What looks wrong? (leave empty for auto diagnosis)</label>
               <textarea id="jprob" className="textarea" value={problem} onChange={(e) => setProblem(e.target.value)} placeholder="No audio, wrong size, black frames, cuts off at 4 seconds..." disabled={readOnly} />
+            </div>
+            <div className="field connect-wide">
+              <label htmlFor="jprompt">New prompt for the re-render (optional, empty = reuse the old one)</label>
+              <textarea id="jprompt" className="textarea" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Leave empty to reuse the prompt of the failed render" disabled={readOnly} />
             </div>
           </>
         )}
@@ -283,19 +303,21 @@ export function JobForm({
           <>
             <div className="field connect-wide">
               <label htmlFor="jmodel">Hugging Face model id</label>
-              <input id="jmodel" className="input" value={model} onChange={(e) => setModel(e.target.value)} placeholder="TinyLlama/TinyLlama-1.1B-Chat-v1.0" disabled={readOnly} />
+              <input id="jmodel" className="input" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Qwen/Qwen2.5-1.5B-Instruct" disabled={readOnly} />
             </div>
             <div className="field">
               <label htmlFor="jport">Port</label>
               <input id="jport" className="input" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" disabled={readOnly} />
             </div>
             <div className="field">
-              <label htmlFor="jttl">Keep the server alive for (minutes)</label>
-              <input id="jttl" className="input" value={ttl} onChange={(e) => setTtl(e.target.value)} inputMode="numeric" disabled={readOnly} />
+              <label htmlFor="jserve">Serve for (minutes, 0 = until session ends)</label>
+              <input id="jserve" className="input" value={serveMinutes} onChange={(e) => setServeMinutes(e.target.value)} inputMode="numeric" disabled={readOnly} />
             </div>
             <div className="field connect-wide">
-              <label htmlFor="jep">Endpoint name (optional, saved in state/endpoints/ for other jobs)</label>
-              <input id="jep" className="input" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="tinyllama-chat" disabled={readOnly} />
+              <label className="row" htmlFor="jtunnel" style={{ cursor: "pointer" }}>
+                <input id="jtunnel" type="checkbox" checked={tunnel} onChange={(e) => setTunnel(e.target.checked)} disabled={readOnly} />
+                <span>Open a public trycloudflare.com URL for the API (saved in state/endpoints/)</span>
+              </label>
             </div>
           </>
         )}
@@ -319,8 +341,9 @@ export function JobForm({
         </div>
       </div>
       <div className="hint">
-        Chains run in the same shared queue on whichever account is free next. The worker substitutes <code>{"{{"}"job_id"{"}}"}</code> and{" "}
-        <code>{"{{"}"result_text"{"}}"}</code> in the next job params.
+        Chains run in the same shared queue on whichever account is free next. The worker fills in{" "}
+        <code>{"{{"}"job_id"{"}}"}</code> and <code>{"{{"}"result_text"{"}}"}</code> in the next job params. Use{" "}
+        <code>prompt_from_parent: true</code> to feed a job result into a video render.
       </div>
 
       <div className="row">
@@ -330,7 +353,7 @@ export function JobForm({
         {readOnly && <span className="muted small">Read-only in demo mode. Connect your workspace to create real jobs.</span>}
         {!readOnly && (
           <span className="muted small">
-            The job goes to <code>queue/pending/</code>. A free worker claims it (one job per account).
+            Goes to <code>queue/pending/</code>. A free worker claims it (one job per account).
           </span>
         )}
       </div>
