@@ -1,0 +1,35 @@
+{
+  "kind": "codegen",
+  "title": "Plan the story, then render it",
+  "params": {
+    "mode": "generate",
+    "language": "text",
+    "prompt": "Write 5 short narration lines for a Roblox-style short: a crew on a floating island runs out of water, a whale carries a rain cloud to them. One sentence per line.",
+    "output_file": "story.txt"
+  },
+  "on_success": [
+    {
+      "kind": "video_render",
+      "title": "Render the story",
+      "params": { "skill": "roblox_story_video", "prompt_from_parent": true, "filename": "floating-island.mp4" },
+      "on_success": [
+        {
+          "kind": "render_fix",
+          "title": "Check and fix the render",
+          "params": { "failed_job": "{{job_id}}", "problem": "auto" }
+        }
+      ]
+    }
+  ],
+  "on_failure": [
+    {
+      "kind": "codegen",
+      "title": "Diagnose the failure",
+      "params": {
+        "mode": "fix",
+        "prompt": "This job failed. Find the cause and give a fixed version.",
+        "error": "{{result_text}}"
+      }
+    }
+  ]
+}

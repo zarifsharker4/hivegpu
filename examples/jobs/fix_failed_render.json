@@ -1,0 +1,9 @@
+{
+  "kind": "render_fix",
+  "title": "Fix the coffee story video",
+  "params": {
+    "failed_job": "job-20261226-214500-c0ffee",
+    "problem": "no audio in the final video",
+    "skill": "roblox_story_video"
+  }
+}

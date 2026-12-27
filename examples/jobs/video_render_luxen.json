@@ -1,0 +1,18 @@
+{
+  "kind": "video_render",
+  "title": "LUXEN short: The sky whale",
+  "params": {
+    "skill": "luxen_yt_studio",
+    "prompt": "In this world, every island floats in the sky. The crew runs out of water on day two. A blue whale swims past the rope ladder. They tie a barrel to its back. The whale carries them to the rain cloud. The rain fills every bottle on the island.",
+    "filename": "sky-whale.mp4",
+    "title": "The sky whale"
+  },
+  "on_success": [
+    {
+      "kind": "render_fix",
+      "title": "Check the final video",
+      "params": { "failed_job": "{{job_id}}", "problem": "auto" }
+    }
+  ],
+  "on_failure": []
+}

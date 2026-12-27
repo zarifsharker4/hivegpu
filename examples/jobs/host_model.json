@@ -1,0 +1,10 @@
+{
+  "kind": "inference",
+  "title": "Host Qwen2.5 1.5B chat API",
+  "params": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "port": 8000,
+    "duration_minutes": 45,
+    "tunnel": true
+  }
+}
