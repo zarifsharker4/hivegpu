@@ -101,7 +101,8 @@ class ArtifactStore:
             entry = self.upload_hf(repo_path, data)
             if entry is not None:
                 return entry
-        asset_name = safe_name(asset_prefix + "--" + repo_path.replace("/", "-"))
+        base = repo_path.replace("/", "-")
+        asset_name = safe_name(asset_prefix + "--" + base[len(asset_prefix) + 1:] if base.startswith(asset_prefix + "-") else asset_prefix + "--" + repo_path.split("/")[-1])
         return self.upload_release(asset_name, data)
 
     def get(self, entry: Dict[str, Any]) -> bytes:
