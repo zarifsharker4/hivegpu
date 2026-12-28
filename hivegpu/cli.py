@@ -1,4 +1,4 @@
-"""Command line interface: hivegpu worker | status | enqueue | kinds | init | upload | download | requeue."""
+"""Command line interface: hivegpu worker | status | enqueue | submit | kinds | init | upload | download | requeue | mcp."""
 from __future__ import annotations
 
 import argparse
@@ -266,6 +266,54 @@ def cmd_requeue(args: argparse.Namespace) -> None:
         print("requeued", doc["id"])
 
 
+def cmd_mcp(args: argparse.Namespace) -> None:
+    from .mcp_server import build_server
+
+    build_server().run(transport="stdio")
+
+
+def cmd_submit(args: argparse.Namespace) -> None:
+    from .mcp_server import fetch_output, submit_job, wait_for_job
+
+    ws = Workspace(make_github(args))
+    params = json.loads(args.params) if args.params else {}
+    on_success = json.loads(args.on_success) if args.on_success else []
+    on_failure = json.loads(args.on_failure) if args.on_failure else []
+    job = submit_job(ws, args.kind, prompt=args.input, skill=args.skill, title=args.title,
+                     params=params, on_success=on_success, on_failure=on_failure, created_by="cli submit")
+    print(f"queued {job['job_id']} ({job['kind']}): {job['title']}", flush=True)
+    if not args.wait:
+        print(f"job id: {job['job_id']} (add --wait to wait for the result)", flush=True)
+        return
+
+    def on_update(status: Dict[str, Any]) -> None:
+        who = status.get("account") or "no worker yet"
+        print(f"  {status['job_id']}: {status.get('state')} {status.get('progress')}% "
+              f"{status.get('stage') or ''} ({who})", flush=True)
+
+    result = wait_for_job(ws, job["job_id"], timeout_seconds=args.timeout, poll_seconds=args.poll,
+                          on_update=on_update)
+    state = result.get("state")
+    if state == "failed":
+        print("failed: " + str(result.get("error") or "unknown error"))
+        raise SystemExit(1)
+    if result.get("timed_out"):
+        print(f"still {state} after {result.get('waited_seconds')}s. Add --timeout, or call again with the same job.")
+        raise SystemExit(1)
+    print("result: " + (result.get("result_text") or "(no result text)"))
+    outputs = result.get("outputs") or []
+    if args.out and outputs:
+        saved = fetch_output(ws, job["job_id"], save_to=args.out).get("saved", [])
+        for item in saved:
+            print(f"saved {item['name']} -> {item['path']} ({item['bytes']} bytes)")
+    elif outputs:
+        for art in outputs:
+            where = art.get("url") or art.get("repo_path")
+            print(f"output {art.get('name')} ({art.get('backend')}, {art.get('size')} bytes): {where}")
+    else:
+        print("outputs: none")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hivegpu",
                                      description="HiveGPU - a team GPU pool on free Colab and Kaggle T4 accounts.")
@@ -313,6 +361,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_requeue = sub.add_parser("requeue", parents=[common], help="move running job(s) back to pending")
     p_requeue.add_argument("--job", help="job id (default: all running jobs)")
     p_requeue.set_defaults(func=cmd_requeue)
+
+    p_mcp = sub.add_parser("mcp", help="run the MCP server over stdio so an AI coding agent can use the pool")
+    p_mcp.set_defaults(func=cmd_mcp)
+
+    p_submit = sub.add_parser("submit", parents=[common],
+                              help="queue a job in one command; --wait prints the result and output paths")
+    p_submit.add_argument("kind", help="job kind (run 'hivegpu kinds' to list them)")
+    p_submit.add_argument("--input", help="prompt or input text for the job (stored in params.prompt)")
+    p_submit.add_argument("--params", help="JSON object of extra job params")
+    p_submit.add_argument("--skill", help="skill folder under skills/ (stored in params.skill)")
+    p_submit.add_argument("--title", help="job title")
+    p_submit.add_argument("--on-success", dest="on_success", help="JSON list of chained job templates")
+    p_submit.add_argument("--on-failure", dest="on_failure", help="JSON list of chained job templates")
+    p_submit.add_argument("--wait", action="store_true", help="wait for the job to finish and print the result")
+    p_submit.add_argument("--timeout", type=float, default=1800.0, help="seconds to wait with --wait (default 1800)")
+    p_submit.add_argument("--poll", type=float, default=5.0, help="seconds between status checks (default 5)")
+    p_submit.add_argument("--out", help="download outputs into this local folder after the job finishes")
+    p_submit.set_defaults(func=cmd_submit)
     return parser
 
 
