@@ -20,7 +20,8 @@ HiveGPU has four parts. There is no HiveGPU server: the shared private GitHub re
 | --- | --- | --- |
 | Worker | `hivegpu/worker.py`, `hivegpu/jobs/*.py` | One process in each Colab/Kaggle session. Claims a job, runs it, checkpoints, uploads. |
 | Core library | `hivegpu/github.py`, `workspace.py`, `storage.py`, `session.py` | GitHub API client, queue protocol, artifact storage, session guard. |
-| CLI | `hivegpu/cli.py` | `hivegpu worker | init | status | enqueue | kinds | upload | download | requeue`. |
+| CLI | `hivegpu/cli.py` | `hivegpu worker | init | status | enqueue | submit | kinds | upload | download | requeue | mcp`. |
+| MCP server | `hivegpu/mcp_server.py` | Stdio MCP tools for AI coding agents (`pool_status`, `list_job_kinds`, `submit_job`, `job_status`, `wait_for_job`, `fetch_output`, `upload_file`, `list_skills`). Reuses `Workspace`; it never touches Google or Kaggle accounts. |
 | Dashboard | `web/` (React + Vite + TypeScript) | Static site. Talks straight to the GitHub REST API with your token. |
 | Android app | `android/` (Java WebView) | The same dashboard plus menu links for new worker notebooks. Built by GitHub Actions. |
 

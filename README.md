@@ -23,6 +23,7 @@
 - **Nothing is lost when a session ends.** Workers push checkpoints and outputs every few minutes and after every chunk. A long render or training run resumes on any other account from the last checkpoint.
 - **Pluggable job kinds, chainable.** Inference model hosting, codegen, video render from a skill + prompt, and render_fix (diagnose, fix and re-render). Chain them: an LLM plans or generates, a worker renders, another fixes a bad render.
 - **Dark, simple dashboard** (web + Android) with no ads, no analytics and no HiveGPU sign-in. No HiveGPU server either: the page uses your own GitHub token from your browser.
+- **Works from AI coding agents (MCP).** Any MCP client (Antigravity, opencode, Claude Code, ...) can check the pool, submit jobs and fetch the MP4 with the tools in `hivegpu mcp`. The agent never signs in to Google or Kaggle.
 - **Big files handled for you.** Files over 16 MB go to GitHub Releases or Hugging Face automatically, and the dashboard lists where every file lives.
 
 ## How it works
@@ -36,6 +37,7 @@
   Dashboard (static) ─▶│  queue/   jobs/   outputs/    │──▶ Releases: big files
   Android app ────────▶│  files/   skills/ state/      │
   CLI (hivegpu ...) ──▶│                               │
+  AI agent (MCP) ─────▶│                               │
                        └───────────────────────────────┘
 ```
 
@@ -116,11 +118,93 @@ export HIVE_REPO=your-name/hivegpu-workspace HIVE_REPO_TOKEN=...
 hivegpu init                      # create folders and a sample skill (a fresh repo only)
 hivegpu kinds                     # list job kinds and their params
 hivegpu enqueue --file examples/jobs/video_render_luxen.json
+hivegpu submit video_render --skill story_cards --input "One dark sea. A whale of stars rises." --wait --out ./out
 hivegpu status
 hivegpu upload my-brief.md
 hivegpu download --job <job-id> --name sky-whale.mp4
 hivegpu worker --account laptop-1 --provider local   # or colab / kaggle
 hivegpu requeue --job <job-id>
+hivegpu mcp                       # MCP server over stdio for AI coding agents
+```
+
+## Use it from an AI coding agent (MCP)
+
+HiveGPU has an MCP server. An AI coding agent (Google Antigravity, opencode, Claude Code, Codex or any MCP client) can check the pool, queue a job, wait for it and fetch the output. The user only says "render this video with the pool's GPU" or "run this model job". The agent never signs in to Google or Kaggle: the Colab and Kaggle worker notebooks stay the only place where an account connects.
+
+**Install (once):**
+
+```bash
+pip install "hivegpu[mcp] @ git+https://github.com/zarifsharker4/hivegpu.git"
+```
+
+The server reads the same two environment variables as the worker. `HIVE_REPO_TOKEN` is the fine-grained GitHub token for the private workspace repo (Contents: read and write). It stays in the server environment and never goes to the agent.
+
+| Variable | Value |
+| --- | --- |
+| `HIVE_REPO` | `your-name/hivegpu-workspace` |
+| `HIVE_REPO_TOKEN` | `github_pat_your_token` |
+
+Run it by hand with `hivegpu mcp` (or `python -m hivegpu.mcp_server`). Tools: `pool_status`, `list_job_kinds`, `submit_job`, `job_status`, `wait_for_job`, `fetch_output`, `upload_file`, `list_skills`.
+
+### Google Antigravity
+
+File: `~/.gemini/config/mcp_config.json` (all projects) or `<workspace>/.agents/mcp_config.json` (one project). Restart Antigravity after editing.
+
+```json
+{
+  "mcpServers": {
+    "hivegpu": {
+      "command": "hivegpu",
+      "args": ["mcp"],
+      "env": {
+        "HIVE_REPO": "your-name/hivegpu-workspace",
+        "HIVE_REPO_TOKEN": "github_pat_your_token"
+      }
+    }
+  }
+}
+```
+
+### opencode
+
+File: `opencode.json` in the project (or `~/.config/opencode/opencode.json` for all projects). OpenCode 2 keeps servers under `mcp.servers`; OpenCode 1 puts the server directly under `mcp` (remove the `"servers"` level). With `{env:HIVE_REPO_TOKEN}` the token stays in your shell, not in the file.
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "hivegpu": {
+        "type": "local",
+        "command": ["hivegpu", "mcp"],
+        "environment": {
+          "HIVE_REPO": "your-name/hivegpu-workspace",
+          "HIVE_REPO_TOKEN": "{env:HIVE_REPO_TOKEN}"
+        }
+      }
+    }
+  }
+}
+```
+
+### Claude Code
+
+```bash
+claude mcp add hivegpu -e HIVE_REPO=your-name/hivegpu-workspace -e HIVE_REPO_TOKEN=github_pat_your_token -- hivegpu mcp
+```
+
+Add `--scope user` before `hivegpu` to use the server in all projects. A project `.mcp.json` uses the same `mcpServers` block as Antigravity.
+
+Worked example (user prompt, agent tool calls, worker run, MP4 download) and all tool inputs: [docs/MCP.md](docs/MCP.md).
+
+### Shell-only agents
+
+An agent with only a shell can use `hivegpu submit ... --wait`; it prints the result and the output paths, and `--out` downloads the files:
+
+```bash
+hivegpu submit video_render --skill story_cards \
+  --input "One dark sea. A whale made of stars rises." --wait --out ./out
+hivegpu submit codegen --input "Write 5 short story lines." --wait
 ```
 
 ## Limits and terms of service (plain words)
@@ -140,6 +224,7 @@ Other limits: 16 MB repo threshold, 2 GB per GitHub release asset, 25 attempts p
 - [docs/SKILLS.md](docs/SKILLS.md) - SKILL.md format, renderer, custom entrypoint
 - [docs/LARGE_FILES.md](docs/LARGE_FILES.md) - Releases, Hugging Face, Git LFS note
 - [docs/TOS_AND_LIMITS.md](docs/TOS_AND_LIMITS.md) - fair use, terms, limits, secrets
+- [docs/MCP.md](docs/MCP.md) - MCP server for AI coding agents, client configs, worked example
 - [docs/PROMOTION.md](docs/PROMOTION.md) - launch post drafts (X, Reddit, Hacker News, Product Hunt)
 - [worker/README.md](worker/README.md) - what the worker does, environment variables
 
