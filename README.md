@@ -22,8 +22,8 @@
 - **The repo is the workspace.** A private GitHub repo holds everything a GPU produces (rendered `.mp4`, model weights, checkpoints, logs, configs) and everything you give it (context files, skills).
 - **Nothing is lost when a session ends.** Workers push checkpoints and outputs every few minutes and after every chunk. A long render or training run resumes on any other account from the last checkpoint.
 - **Pluggable job kinds, chainable.** Inference model hosting, codegen, video render from a skill + prompt, and render_fix (diagnose, fix and re-render). Chain them: an LLM plans or generates, a worker renders, another fixes a bad render.
-- **Dark, simple dashboard** (web + Android) with no ads, no analytics and no HiveGPU sign-in. No HiveGPU server either: the page uses your own GitHub token from your browser.
 - **Works from AI coding agents (MCP).** Any MCP client (Antigravity, opencode, Claude Code, ...) can check the pool, submit jobs and fetch the MP4 with the tools in `hivegpu mcp`. The agent never signs in to Google or Kaggle.
+- **Dark, simple dashboard** (web + Android) with no ads, no analytics and no HiveGPU sign-in. No HiveGPU server either: the page uses your own GitHub token from your browser.
 - **Big files handled for you.** Files over 16 MB go to GitHub Releases or Hugging Face automatically, and the dashboard lists where every file lives.
 
 ## How it works
@@ -193,7 +193,7 @@ File: `opencode.json` in the project (or `~/.config/opencode/opencode.json` for 
 claude mcp add hivegpu -e HIVE_REPO=your-name/hivegpu-workspace -e HIVE_REPO_TOKEN=github_pat_your_token -- hivegpu mcp
 ```
 
-Add `--scope user` before `hivegpu` to use the server in all projects. A project `.mcp.json` uses the same `mcpServers` block as Antigravity.
+Add `--scope user` before the server name to use the server in all projects. A project `.mcp.json` uses the same `mcpServers` block as Antigravity.
 
 Worked example (user prompt, agent tool calls, worker run, MP4 download) and all tool inputs: [docs/MCP.md](docs/MCP.md).
 
