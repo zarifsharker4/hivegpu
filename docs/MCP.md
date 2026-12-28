@@ -84,7 +84,7 @@ File: `opencode.json` (or `opencode.jsonc`) in the project, or `~/.config/openco
 claude mcp add hivegpu -e HIVE_REPO=your-name/hivegpu-workspace -e HIVE_REPO_TOKEN=github_pat_your_token -- hivegpu mcp
 ```
 
-Add `--scope user` before `hivegpu` to use it in all projects. Check it with `claude mcp list` or `/mcp` inside a session. `.mcp.json` in the project root uses the same `mcpServers` block as Antigravity.
+Add `--scope user` before the server name to use it in all projects. Check it with `claude mcp list` or `/mcp` inside a session. `.mcp.json` in the project root uses the same `mcpServers` block as Antigravity.
 
 ### Codex and other MCP clients
 
